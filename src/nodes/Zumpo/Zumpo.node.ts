@@ -267,7 +267,7 @@ export class Zumpo implements INodeType {
         noDataExpression: true,
         displayOptions: { show: { resource: ['usage'] } },
         options: [
-          { name: 'Get Usage', value: 'getUsage', action: 'Get quota and metering usage' },
+          { name: 'Get', value: 'getUsage', action: 'Get quota and metering usage' },
           { name: 'List Logs', value: 'listLogs', action: 'List publishing and API request logs' },
         ],
         default: 'getUsage',

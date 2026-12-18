@@ -865,7 +865,11 @@ describe('n8n-nodes-zumpo', () => {
       n8n: { n8nNodesApiVersion: number; strict: boolean; credentials: string[]; nodes: string[] };
     };
     expect(manifest.name).toBe('n8n-nodes-zumpo');
-    expect(manifest.version).toBe('0.2.1');
+    const source = JSON.parse(readFileSync(join(pkgRoot, 'package.json'), 'utf8'));
+    expect(manifest.version).toBe(source.version);
+    expect(manifest).toMatchObject({ author: source.author });
+    expect(source.author.name).toBeTruthy();
+    expect(source.author.email).toMatch(/^[^@]+@[^@]+$/);
     expect(manifest.type).toBeUndefined();
     expect(manifest.engines).toEqual({ node: '>=22' });
     expect(manifest.dependencies).toBeUndefined();
