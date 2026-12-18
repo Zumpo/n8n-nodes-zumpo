@@ -79,8 +79,12 @@ describe('n8n-nodes-zumpo', () => {
   it('defines ZumpoApi credential with Bearer auth and /auth/verify test endpoint', () => {
     const cred = new ZumpoApi();
     expect(cred.name).toBe('zumpoApi');
-    expect(cred.authenticate.properties.headers.Authorization).toContain('Bearer');
-    expect(cred.test.request.url).toBe('/auth/verify');
+    expect(cred.authenticate.properties.headers).toMatchObject({
+      Authorization: '=Bearer {{$credentials.apiKey}}',
+    });
+    expect(cred.test.request).toMatchObject({
+      baseURL: '={{$credentials.baseUrl}}', method: 'GET', url: '/auth/verify',
+    });
   });
 
   it('loads dynamic dropdown options via getProfiles, getAccounts, and getQueues', async () => {
@@ -919,6 +923,10 @@ describe('n8n-nodes-zumpo', () => {
       const loaded = cjsRequire(abs) as Record<string, unknown>;
       expect(Object.keys(loaded).length).toBeGreaterThan(0);
     }
+    const credentialModule = cjsRequire(join(pkgDir, manifest.n8n.credentials[0])) as { ZumpoApi: typeof ZumpoApi };
+    const packaged = new credentialModule.ZumpoApi();
+    expect(packaged.test).toEqual(new ZumpoApi().test);
+    expect(packaged.authenticate).toEqual(new ZumpoApi().authenticate);
     const zumpoMod = cjsRequire(join(pkgDir, 'dist/nodes/Zumpo/Zumpo.node.js')) as {
       Zumpo: new () => { methods: { loadOptions: Record<string, unknown> } };
     };

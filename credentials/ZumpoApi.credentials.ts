@@ -1,11 +1,17 @@
-import type { ICredentialType, INodeProperties } from '../n8n-types';
+import type {
+  IAuthenticateGeneric,
+  Icon,
+  ICredentialTestRequest,
+  ICredentialType,
+  INodeProperties,
+} from 'n8n-workflow';
 
 export class ZumpoApi implements ICredentialType {
   name = 'zumpoApi';
-  icon = {
+  icon: Icon = {
     light: 'file:../nodes/Zumpo/zumpo.svg',
     dark: 'file:../nodes/Zumpo/zumpo.svg',
-  } as const;
+  };
   displayName = 'Zumpo API';
   documentationUrl = 'https://docs.zumpo.io/authentication';
 
@@ -30,8 +36,8 @@ export class ZumpoApi implements ICredentialType {
     },
   ];
 
-  authenticate = {
-    type: 'generic' as const,
+  authenticate: IAuthenticateGeneric = {
+    type: 'generic',
     properties: {
       headers: {
         Authorization: '=Bearer {{$credentials.apiKey}}',
@@ -39,7 +45,7 @@ export class ZumpoApi implements ICredentialType {
     },
   };
 
-  test = {
+  test: ICredentialTestRequest = {
     request: {
       baseURL: '={{$credentials.baseUrl}}',
       url: '/auth/verify',

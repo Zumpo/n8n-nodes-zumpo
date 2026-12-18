@@ -32,25 +32,7 @@ export interface INodeProperties {
   options?: Array<INodePropertyOptions | INodeProperties>;
 }
 
-export interface ICredentialType {
-  name: string;
-  displayName: string;
-  documentationUrl?: string;
-  properties: INodeProperties[];
-  authenticate?: {
-    type: 'generic';
-    properties: {
-      headers?: Record<string, string>;
-    };
-  };
-  test?: {
-    request: {
-      baseURL: string;
-      url: string;
-      method?: string;
-    };
-  };
-}
+export type { ICredentialType } from 'n8n-workflow';
 
 export interface INodeExecutionData {
   json: IDataObject;
