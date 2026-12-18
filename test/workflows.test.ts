@@ -1,7 +1,8 @@
+import { NodeHelpers, type INodeProperties as N8nProperty } from 'n8n-workflow';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { IExecuteFunctions, IHttpRequestOptions, INodeProperties, INodePropertyOptions } from '../n8n-types';
+import type { IExecuteFunctions, IHttpRequestOptions, INodePropertyCollection, INodeProperties, INodePropertyOptions } from '../n8n-types';
 import { Zumpo } from '../nodes/Zumpo/Zumpo.node';
 import { ZumpoTrigger } from '../nodes/Zumpo/ZumpoTrigger.node';
 
@@ -44,29 +45,8 @@ const EXPECTED_WORKFLOW_FILES = [
 const SECRET_TOKEN_RE = /sk_(?:live|test)_/i;
 const NON_ASCII_RE = /[^\x09\x0A\x0D\x20-\x7E]/;
 
-function isPropertyOption(entry: INodePropertyOptions | INodeProperties): entry is INodePropertyOptions {
+function isPropertyOption(entry: INodePropertyOptions | INodeProperties | INodePropertyCollection): entry is INodePropertyOptions {
   return 'value' in entry;
-}
-
-function isPropertyVisible(prop: INodeProperties, params: Record<string, unknown>): boolean {
-  const show = prop.displayOptions?.show;
-  if (show) {
-    for (const [depName, allowed] of Object.entries(show)) {
-      if (!allowed.includes(params[depName])) return false;
-    }
-  }
-  const hide = prop.displayOptions?.hide;
-  if (hide) {
-    let allHiddenMatch = true;
-    for (const [depName, disallowed] of Object.entries(hide)) {
-      if (!disallowed.includes(params[depName])) {
-        allHiddenMatch = false;
-        break;
-      }
-    }
-    if (allHiddenMatch && Object.keys(hide).length > 0) return false;
-  }
-  return true;
 }
 
 function resolveSampleParamValue(paramName: string, raw: unknown): unknown {
@@ -253,7 +233,7 @@ describe('n8n-nodes-zumpo workflow templates', () => {
       it('uses only real Zumpo resources, operations, parameters, and trigger events', async () => {
         for (const node of workflow.nodes) {
           if (node.type === 'n8n-nodes-zumpo.zumpo') {
-            expect(node.typeVersion).toBe(zumpoNode.description.version);
+            expect([zumpoNode.description.version].flat()).toContain(node.typeVersion);
             expect(node.credentials?.zumpoApi?.id).toBe('YOUR_ZUMPO_API_CREDENTIAL_ID');
 
             const resource = String(node.parameters.resource ?? '');
@@ -266,7 +246,9 @@ describe('n8n-nodes-zumpo workflow templates', () => {
               `invalid operation "${operation}" for resource "${resource}" on node "${node.name}"`,
             ).toBe(true);
 
-            const visibleProps = zumpoProps.filter((prop) => isPropertyVisible(prop, node.parameters));
+            const visibleProps = zumpoProps.filter((prop) => NodeHelpers.displayParameter(
+              node.parameters as import('n8n-workflow').INodeParameters, prop as N8nProperty, node, null,
+            ));
             const visibleByName = new Map<string, INodeProperties[]>();
             for (const prop of visibleProps) {
               const list = visibleByName.get(prop.name) ?? [];
@@ -329,7 +311,7 @@ describe('n8n-nodes-zumpo workflow templates', () => {
           }
 
           if (node.type === 'n8n-nodes-zumpo.zumpoTrigger') {
-            expect(node.typeVersion).toBe(zumpoTriggerNode.description.version);
+            expect([zumpoTriggerNode.description.version].flat()).toContain(node.typeVersion);
             expect(node.credentials?.zumpoApi?.id).toBe('YOUR_ZUMPO_API_CREDENTIAL_ID');
 
             for (const paramName of Object.keys(node.parameters)) {

@@ -1,11 +1,11 @@
 import { NodeApiError, NodeHelpers, NodeOperationError, type INodeProperties as N8nProperty } from 'n8n-workflow';
-import { createHmac } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, symlinkSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   Zumpo,
   ZumpoApi,
@@ -21,18 +21,20 @@ import {
 
 const tempDirs: string[] = [];
 afterEach(() => {
+  vi.restoreAllMocks();
   while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true });
 });
 
 function createExecuteMock(
   params: Record<string, unknown>,
   response: unknown = { ok: true },
+  typeVersion = 1,
 ): { ctx: IExecuteFunctions; calls: IHttpRequestOptions[] } {
   const calls: IHttpRequestOptions[] = [];
   const ctx: IExecuteFunctions = {
     getNode: () => ({
       id: 'zumpo', name: 'Zumpo', type: 'n8n-nodes-zumpo.zumpo',
-      typeVersion: 1, parameters: {}, position: [0, 0],
+      typeVersion, parameters: {}, position: [0, 0],
     }),
     getInputData: () => [{ json: {} }],
     getNodeParameter: (name: string, _idx: number, fallback?: unknown) =>
@@ -53,6 +55,15 @@ function createExecuteMock(
     },
   };
   return { ctx, calls };
+}
+
+function editorParams(node: Zumpo | ZumpoTrigger, params: IDataObject, typeVersion: number): IDataObject {
+  return NodeHelpers.getNodeParameters(
+    node.description.properties as N8nProperty[],
+    params as import('n8n-workflow').INodeParameters,
+    true, false, { typeVersion },
+    node.description as import('n8n-workflow').INodeTypeDescription,
+  ) ?? {};
 }
 
 function createLoadOptionsMock(
@@ -719,6 +730,16 @@ describe('n8n-nodes-zumpo', () => {
       }),
     ).toBe(false);
 
+    // A v2 override must take priority over the registration secret, and a
+    // missing override must keep signature verification active.
+    const overridden = await trigger.webhook.call({
+      ...okWebhookCtx,
+      getNodeParameter: (name, fallback) => name === 'additionalFields'
+        ? { webhookSecret: randomBytes(32).toString('hex') } : fallback,
+    });
+    expect(overridden.workflowData).toBeUndefined();
+    expect(overridden.noWebhookResponse).toBe(true);
+
     // Delete cleans staticData
     expect(await trigger.webhookMethods.default.delete.call(hookCtx)).toBe(true);
     const deleteCall = hookCalls.find((call) => call.method === 'DELETE');
@@ -804,12 +825,18 @@ describe('n8n-nodes-zumpo', () => {
       { label: 'queue:create', params: { resource: 'queue', operation: 'create', profileId: '65f000000000000000000001', name: 'Main', slotsJson: '[{"id":"s1","dayOfWeek":1,"time":"09:00"}]', timezone: 'UTC' } },
     ];
 
-    // Ensure every non-custom (resource, operation) pair declared on Zumpo.description is tested above.
+    sampleParams.push({
+      label: 'custom:request',
+      params: { resource: 'custom', operation: 'request', customPath: '/profiles', customMethod: 'POST', customBodyJson: '{"name":"Demo"}' },
+    });
+    // Compare both node versions with the same clock for conversion timestamps.
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    // Every declared resource and operation must have a request comparison.
     const declaredPairs = new Set<string>();
     for (const prop of node.description.properties) {
       if (prop.name !== 'operation') continue;
       const res = (prop.displayOptions?.show?.resource as string[] | undefined)?.[0];
-      if (!res || res === 'custom') continue;
+      if (!res) continue;
       for (const opt of prop.options ?? []) {
         if ('value' in opt && typeof opt.value === 'string') {
           declaredPairs.add(`${res}:${opt.value}`);
@@ -827,6 +854,35 @@ describe('n8n-nodes-zumpo', () => {
       await node.execute.call(run.ctx);
       expect(run.calls.length, sample.label).toBe(1);
       const call = run.calls[0]!;
+      const legacy = createExecuteMock(editorParams(node, sample.params, 1));
+      await node.execute.call(legacy.ctx);
+      const current: IDataObject = { ...sample.params };
+      const fields: IDataObject = {};
+      const collection = node.description.properties.find((prop) => prop.type === 'collection' &&
+        NodeHelpers.displayParameter(current as import('n8n-workflow').INodeParameters,
+          prop as N8nProperty, { typeVersion: 2 }, null));
+      for (const field of collection?.options ?? []) {
+        if (field.name in current) {
+          fields[field.name] = current[field.name];
+          delete current[field.name];
+        }
+      }
+      if (collection) current.additionalFields = fields;
+      if (typeof current.platformsJson === 'string') {
+        current.targets = { target: JSON.parse(current.platformsJson) };
+        delete current.platformsJson;
+      }
+      if (typeof current.webhookEventsJson === 'string') {
+        current.webhookEvents = JSON.parse(current.webhookEventsJson);
+        delete current.webhookEventsJson;
+      }
+      if (current.customBodyJson) current.bodyMode = 'json';
+      const resolved = editorParams(node, current, 2);
+      expect(resolved, sample.label).toMatchObject(current);
+      const modern = createExecuteMock(resolved, undefined, 2);
+      await node.execute.call(modern.ctx);
+      expect(modern.calls, sample.label).toEqual(legacy.calls);
+      expect(modern.calls, sample.label).toEqual(run.calls);
       const parsed = new URL(call.url);
       expect(allowedMethods.has(call.method), `${sample.label}: invalid HTTP method ${call.method}`).toBe(true);
       expect(parsed.pathname.startsWith('/v1/'), `${sample.label}: expected /v1/ path, got ${parsed.pathname}`).toBe(true);
@@ -855,6 +911,110 @@ describe('n8n-nodes-zumpo', () => {
       'post.scheduled',
       'review.new',
     ]);
+  });
+
+  it('only shows primary inputs, standard controls and collections on v2 forms', () => {
+    const node = new Zumpo();
+    const trigger = new ZumpoTrigger();
+    const actions = node.description.properties.filter((prop) => prop.name === 'operation');
+    const cases: Array<[Zumpo | ZumpoTrigger, IDataObject]> = [[trigger, {}]];
+    for (const action of actions) {
+      const resource = action.displayOptions?.show?.resource?.[0];
+      for (const op of action.options ?? []) {
+        if ('value' in op) cases.push([node, { resource, operation: op.value }]);
+      }
+    }
+    for (const scheduleMode of ['queue', 'scheduledFor', 'publishNow']) {
+      for (const targetFormat of ['accounts', 'json']) {
+        cases.push([node, { resource: 'post', operation: 'create', scheduleMode, targetFormat }]);
+      }
+    }
+    cases.push([node, { resource: 'custom', operation: 'request', customMethod: 'POST', bodyMode: 'json' }]);
+    for (const [type, values] of cases) {
+      const active = editorParams(type, values, 2);
+      const names = new Set<string>();
+      for (const prop of type.description.properties) {
+        if (!NodeHelpers.displayParameter(active as import('n8n-workflow').INodeParameters,
+          prop as N8nProperty, { typeVersion: 2 }, null)) continue;
+        expect(names.has(prop.name), prop.name).toBe(false);
+        names.add(prop.name);
+        if (prop.type === 'collection') {
+          expect(prop.name).toBe('additionalFields');
+          expect(prop.options?.length).toBeGreaterThan(0);
+          for (const child of prop.options ?? []) {
+            expect('type' in child && child.type !== 'json').toBe(true);
+          }
+        } else if (!['resource', 'operation', 'limit'].includes(prop.name)) {
+          expect(prop.required, prop.name).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('keeps draft posts target-free and validates selections before sending a publish request', async () => {
+    const node = new Zumpo();
+    const base = { resource: 'post', operation: 'create', content: 'Demo' };
+    const draft = createExecuteMock(editorParams(node, { ...base, targets: { target: [{}] } }, 2), undefined, 2);
+    await node.execute.call(draft.ctx);
+    expect(draft.calls[0]?.body).toEqual({ content: 'Demo', isDraft: true, platforms: [] });
+    for (const target of [[], [{ platform: 'instagram' }], [{ accountId: 'account' }]]) {
+      const invalid = createExecuteMock({ ...base, scheduleMode: 'publishNow', targets: { target } }, undefined, 2);
+      await expect(node.execute.call(invalid.ctx)).rejects.toBeInstanceOf(NodeOperationError);
+      expect(invalid.calls).toHaveLength(0);
+    }
+    const targets = [{ platform: 'instagram', accountId: 'account', customContent: 'Custom' }];
+    const advanced = createExecuteMock(editorParams(node, {
+      ...base, scheduleMode: 'scheduledFor', scheduledFor: '2031-03-01T12:00:00Z',
+      targetFormat: 'json', platformsJson: JSON.stringify(targets),
+    }, 2), undefined, 2);
+    await node.execute.call(advanced.ctx);
+    expect(advanced.calls[0]?.body).toMatchObject({ scheduledFor: '2031-03-01T12:00:00Z', platforms: targets });
+  });
+
+  it('uses nested filters per item and ignores stale optional IDs on write operations', async () => {
+    const node = new Zumpo();
+    const run = createExecuteMock({ resource: 'review', operation: 'list' }, undefined, 2);
+    const read = run.ctx.getNodeParameter;
+    run.ctx.getInputData = () => [{ json: {} }, { json: {} }];
+    run.ctx.getNodeParameter = (name, i, fallback) => name === 'additionalFields'
+      ? { profileId: 'p' + i, minRating: i + 1, cursor: 'c' + i } : read(name, i, fallback);
+    await node.execute.call(run.ctx);
+    expect(run.calls.map((request) => request.qs)).toEqual([
+      { profileId: 'p0', minRating: 1, cursor: 'c0' },
+      { profileId: 'p1', minRating: 2, cursor: 'c1' },
+    ]);
+    const write = createExecuteMock({
+      resource: 'comment', operation: 'reply', postId: 'post', accountId: 'selected', messageText: 'Reply',
+      additionalFields: { accountId: 'stale', commentId: 'comment' },
+    }, undefined, 2);
+    await node.execute.call(write.ctx);
+    expect(write.calls[0]?.body).toMatchObject({ accountId: 'selected', commentId: 'comment' });
+    const lookup = createLoadOptionsMock({ additionalFields: { profileId: 'nested' } }, { accounts: [] });
+    await node.methods.loadOptions.getAccounts.call(lookup.ctx);
+    expect(lookup.calls[0]?.qs?.profileId).toBe('nested');
+  });
+
+  it('guards custom bodies and typed webhook subscriptions before the HTTP call', async () => {
+    const node = new Zumpo();
+    const params = { resource: 'custom', operation: 'request', customPath: '/profiles', customBodyJson: 'stale' };
+    for (const customMethod of ['POST', 'GET']) {
+      const run = createExecuteMock({ ...params, customMethod, bodyMode: customMethod === 'GET' ? 'json' : 'none' }, undefined, 2);
+      await node.execute.call(run.ctx);
+      expect(run.calls[0]).not.toHaveProperty('body');
+    }
+    for (const invalid of [
+      { ...params, customMethod: 'POST', bodyMode: 'json' },
+      { ...params, customMethod: 'POST', bodyMode: 'json', customBodyJson: '' },
+      { resource: 'webhook', operation: 'create', webhookEvents: [] },
+      { resource: 'webhook', operation: 'create', webhookEvents: ['invalid'] },
+    ]) {
+      const run = createExecuteMock(invalid, undefined, 2);
+      await expect(node.execute.call(run.ctx)).rejects.toBeInstanceOf(NodeOperationError);
+      expect(run.calls).toHaveLength(0);
+    }
+    const trigger = new ZumpoTrigger();
+    expect(editorParams(trigger, {}, 1)).toHaveProperty('webhookSecret');
+    expect(editorParams(trigger, {}, 2)).toEqual({ events: ['post.published'], additionalFields: {} });
   });
 
   it('shows the right identity selectors in the n8n editor', () => {

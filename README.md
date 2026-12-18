@@ -70,6 +70,16 @@ Supported events: `post.published`, `post.failed`, `post.scheduled`, `message.re
 - Strict CommonJS build compatible with n8n's community node loader (`n8nNodesApiVersion: 1`, `strict: true`).
 - Automated tests cover all node resources/operations, dynamic `loadOptions`, webhook signature verification, bundled workflow JSON validation, and `pnpm pack` tarball loading.
 
+## Updating to 0.3.0
+
+New Zumpo actions and triggers use node version 2. Existing version 1 workflows keep their saved fields and validation rules. Installing this package does not require editing them.
+
+- Choose **Additional Fields** to add filters, pagination cursors, queue settings, conversion attributes or a webhook secret override.
+- For a new post, choose a schedule mode. A draft needs no targets. To publish, schedule or queue, add a platform and account for each target. Use **JSON With Platform Options** for advanced settings.
+- When creating a webhook, select events from the list. For a custom request, select **JSON** only if the endpoint needs a body.
+
+If you manually replace a v1 node with a v2 node, copy its optional values into **Additional Fields** and reselect its targets, webhook events or body mode before running it.
+
 ## Updating to 0.2.4
 
 List operations now default to 50 results. Set **Limit** to 20 to keep the previous page size. Explicit limits, operation identifiers, and saved parameter names remain unchanged.

@@ -18,7 +18,8 @@ export interface INodeProperties {
     | 'multiOptions'
     | 'json'
     | 'dateTime'
-    | 'collection';
+    | 'collection'
+    | 'fixedCollection';
   default: unknown;
   required?: boolean;
   noDataExpression?: boolean;
@@ -29,7 +30,13 @@ export interface INodeProperties {
     show?: Record<string, unknown[]>;
     hide?: Record<string, unknown[]>;
   };
-  options?: Array<INodePropertyOptions | INodeProperties>;
+  options?: Array<INodePropertyOptions | INodeProperties | INodePropertyCollection>;
+}
+
+export interface INodePropertyCollection {
+  displayName: string;
+  name: string;
+  values: INodeProperties[];
 }
 
 export type { ICredentialType } from 'n8n-workflow';
@@ -125,7 +132,7 @@ export interface INodeTypeDescription {
   name: string;
   icon: string | { light: string; dark: string };
   group: string[];
-  version: number;
+  version: number | number[];
   subtitle?: string;
   description: string;
   defaults: { name: string };

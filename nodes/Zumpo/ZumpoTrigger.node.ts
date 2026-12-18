@@ -1,3 +1,4 @@
+import { additionalFields } from './AdditionalFields';
 import { NodeConnectionTypes } from 'n8n-workflow';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type {
@@ -65,7 +66,7 @@ export class ZumpoTrigger implements INodeType {
     name: 'zumpoTrigger',
     icon: { light: 'file:zumpo.svg', dark: 'file:zumpo.svg' },
     group: ['trigger'],
-    version: 1,
+    version: [1, 2],
     subtitle: '={{$parameter["events"].join(", ")}}',
     description: 'Starts the workflow when Zumpo delivers a real-time webhook event',
     defaults: {
@@ -109,14 +110,14 @@ export class ZumpoTrigger implements INodeType {
         ],
         description: 'Zumpo webhook event types that trigger this workflow',
       },
-      {
-        displayName: 'Webhook Secret (Optional Override)',
+      ...additionalFields({}, [{
+        displayName: 'Webhook Secret Override',
         name: 'webhookSecret',
         type: 'string',
         typeOptions: { password: true },
         default: '',
         description: 'When provided (or returned on auto-registration), incoming webhook signatures are strictly verified',
-      },
+      }]),
     ],
   };
 
@@ -219,8 +220,9 @@ export class ZumpoTrigger implements INodeType {
     const headers = this.getHeaderData();
     const body = this.getBodyData();
     const staticData = this.getWorkflowStaticData('node');
+    const fields = this.getNodeParameter('additionalFields', {}) as IDataObject;
     const configuredSecret =
-      String(this.getNodeParameter('webhookSecret', '') ?? '').trim() ||
+      String(fields?.webhookSecret ?? this.getNodeParameter('webhookSecret', '') ?? '').trim() ||
       (typeof staticData.webhookSecret === 'string' ? staticData.webhookSecret : '');
 
     if (configuredSecret !== '') {

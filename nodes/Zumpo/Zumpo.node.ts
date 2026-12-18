@@ -1,3 +1,5 @@
+import { actionFields, primaryField } from './AdditionalFields';
+import { webhookEvents } from './WebhookEvents';
 import { NodeApiError, NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
 import type {
   IDataObject,
@@ -60,13 +62,14 @@ function extractListItems(response: unknown, keys: readonly string[]): IDataObje
 }
 
 function readCurrentProfileId(ctx: ILoadOptionsFunctions): string {
-  for (const paramName of ['profileId', 'queuedFromProfile']) {
+  for (const paramName of ['profileId', 'queuedFromProfile', 'additionalFields']) {
     try {
       const raw =
         typeof ctx.getCurrentNodeParameter === 'function'
           ? ctx.getCurrentNodeParameter(paramName)
           : ctx.getNodeParameter?.(paramName, '');
-      if (typeof raw === 'string' && raw.trim() !== '') return raw.trim();
+      const id = paramName === 'additionalFields' ? (raw as IDataObject | undefined)?.profileId : raw;
+      if (typeof id === 'string' && id.trim() !== '') return id.trim();
     } catch {
       // Ignore missing parameter when switching operations.
     }
@@ -88,7 +91,7 @@ export class Zumpo implements INodeType {
     name: 'zumpo',
     icon: { light: 'file:zumpo.svg', dark: 'file:zumpo.svg' },
     group: ['transform'],
-    version: 1,
+    version: [1, 2],
     subtitle: '={{$parameter["resource"] + ": " + $parameter["operation"]}}',
     description:
       'Publish and schedule social posts, manage inbox messages, comments, reviews, media, tools, analytics, usage, and conversion events with Zumpo',
@@ -359,31 +362,6 @@ export class Zumpo implements INodeType {
         description: 'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
       },
       {
-        displayName: 'Profile Name or ID',
-        name: 'profileId',
-        type: 'options',
-        typeOptions: {
-          loadOptionsMethod: 'getProfiles',
-        },
-        default: '',
-        displayOptions: {
-          show: {
-            resource: [
-              'account',
-              'post',
-              'analytics',
-              'event',
-              'queue',
-              'comment',
-              'review',
-              'usage',
-            ],
-            operation: ['list', 'getDashboard', 'getDailyMetrics', 'getBestTime', 'listLogs'],
-          },
-        },
-        description: 'Optional profile filter. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
-      },
-      {
         displayName: 'Account Name or ID',
         name: 'accountId',
         type: 'options',
@@ -400,34 +378,31 @@ export class Zumpo implements INodeType {
         },
         description: 'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
       },
-      {
+      ...primaryField({
         displayName: 'Account Name or ID',
         name: 'accountId',
         type: 'options',
+        required: true,
         typeOptions: {
           loadOptionsMethod: 'getAccounts',
-          loadOptionsDependsOn: ['profileId'],
         },
         default: '',
         displayOptions: {
           show: {
-            resource: ['inbox', 'comment', 'review', 'usage'],
+            resource: ['inbox', 'comment', 'review'],
             operation: [
-              'getMessages',
               'sendMessage',
               'addReaction',
               'markRead',
-              'list',
               'reply',
               'hide',
               'delete',
               'privateReply',
-              'listLogs',
             ],
           },
         },
         description: 'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
-      },
+      }),
       {
         displayName: 'Post ID',
         name: 'postId',
@@ -442,16 +417,6 @@ export class Zumpo implements INodeType {
         },
       },
       {
-        displayName: 'Post ID (Optional)',
-        name: 'postId',
-        type: 'string',
-        default: '',
-        displayOptions: {
-          show: { resource: ['comment'], operation: ['list'] },
-        },
-        description: 'Leave blank to list posts with comments. Enter a post ID and account to list its comments.',
-      },
-      {
         displayName: 'Comment ID',
         name: 'commentId',
         type: 'string',
@@ -460,17 +425,6 @@ export class Zumpo implements INodeType {
         displayOptions: {
           show: { resource: ['comment'], operation: ['hide', 'delete', 'privateReply'] },
         },
-      },
-      {
-        displayName: 'Comment ID (Optional)',
-        name: 'commentId',
-        type: 'string',
-        default: '',
-        displayOptions: {
-          show: { resource: ['comment'], operation: ['reply'] },
-        },
-        description:
-          'Provider comment ID to reply to. Required for YouTube; omit for Instagram or Facebook to add a top-level comment.',
       },
       {
         displayName: 'Review ID',
@@ -482,31 +436,23 @@ export class Zumpo implements INodeType {
           show: { resource: ['review'], operation: ['reply'] },
         },
       },
-      {
+      ...primaryField({
         displayName: 'Content',
         name: 'content',
         type: 'string',
+        required: true,
         typeOptions: { rows: 4 },
         default: '',
         displayOptions: {
-          show: { resource: ['post'], operation: ['create', 'update'] },
-        },
-        description: 'Post text content',
-      },
-      {
-        displayName: 'Platforms (JSON)',
-        name: 'platformsJson',
-        type: 'json',
-        default: '[]',
-        displayOptions: {
           show: { resource: ['post'], operation: ['create'] },
         },
-        description: 'Array of target accounts, e.g. [{"platform":"twitter","accountId":"..."}]',
-      },
-      {
+        description: 'Post text content',
+      }),
+      ...primaryField({
         displayName: 'Schedule Mode',
         name: 'scheduleMode',
         type: 'options',
+        required: true,
         default: 'draft',
         options: [
           { name: 'Save as Draft', value: 'draft' },
@@ -518,6 +464,93 @@ export class Zumpo implements INodeType {
           show: { resource: ['post'], operation: ['create'] },
         },
         description: 'Mutually exclusive scheduling mode for POST /v1/posts',
+      }),
+      {
+        displayName: 'Target Format',
+        name: 'targetFormat',
+        type: 'options',
+        required: true,
+        noDataExpression: true,
+        default: 'accounts',
+        options: [
+          { name: 'Select Accounts', value: 'accounts' },
+          { name: 'JSON With Platform Options', value: 'json' },
+        ],
+        displayOptions: {
+          show: { '@version': [2], resource: ['post'], operation: ['create'], scheduleMode: ['publishNow', 'scheduledFor', 'queue'] },
+        },
+      },
+      {
+        displayName: 'Targets',
+        name: 'targets',
+        type: 'fixedCollection',
+        required: true,
+        default: {},
+        placeholder: 'Add Target',
+        typeOptions: { multipleValues: true },
+        displayOptions: {
+          show: {
+            '@version': [2], resource: ['post'], operation: ['create'],
+            scheduleMode: ['publishNow', 'scheduledFor', 'queue'], targetFormat: ['accounts'],
+          },
+        },
+        options: [
+          {
+            displayName: 'Target',
+            name: 'target',
+            values: [
+              {
+                displayName: 'Platform',
+                name: 'platform',
+                type: 'options',
+                required: true,
+                default: 'instagram',
+                options: [
+                  { name: 'Bluesky', value: 'bluesky' },
+                  { name: 'Discord', value: 'discord' },
+                  { name: 'Facebook', value: 'facebook' },
+                  { name: 'Google Business', value: 'google_business' },
+                  { name: 'Instagram', value: 'instagram' },
+                  { name: 'LinkedIn', value: 'linkedin' },
+                  { name: 'Mastodon', value: 'mastodon' },
+                  { name: 'Pinterest', value: 'pinterest' },
+                  { name: 'Reddit', value: 'reddit' },
+                  { name: 'Slack', value: 'slack' },
+                  { name: 'Snapchat', value: 'snapchat' },
+                  { name: 'Telegram', value: 'telegram' },
+                  { name: 'Threads', value: 'threads' },
+                  { name: 'TikTok', value: 'tiktok' },
+                  { name: 'WhatsApp', value: 'whatsapp' },
+                  { name: 'X (Twitter)', value: 'twitter' },
+                  { name: 'YouTube', value: 'youtube' },
+                ],
+              },
+              {
+                displayName: 'Account Name or ID',
+                name: 'accountId',
+                type: 'options',
+                required: true,
+                default: '',
+                typeOptions: { loadOptionsMethod: 'getAccounts', loadOptionsDependsOn: ['queuedFromProfile'] },
+                description: 'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        displayName: 'Targets (JSON)',
+        name: 'platformsJson',
+        type: 'json',
+        required: true,
+        default: '[]',
+        description: 'Array of targets including platform, accountId and any provider-specific options',
+        displayOptions: {
+          show: {
+            '@version': [2], resource: ['post'], operation: ['create'],
+            scheduleMode: ['publishNow', 'scheduledFor', 'queue'], targetFormat: ['json'],
+          },
+        },
       },
       {
         displayName: 'Scheduled For (ISO 8601)',
@@ -531,15 +564,6 @@ export class Zumpo implements INodeType {
             operation: ['create'],
             scheduleMode: ['scheduledFor'],
           },
-        },
-      },
-      {
-        displayName: 'Scheduled For (ISO 8601)',
-        name: 'scheduledFor',
-        type: 'dateTime',
-        default: '',
-        displayOptions: {
-          show: { resource: ['post'], operation: ['update'] },
         },
       },
       {
@@ -559,24 +583,6 @@ export class Zumpo implements INodeType {
           },
         },
         description: 'Select the profile that owns the queue. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
-      },
-      {
-        displayName: 'Queue Name or ID',
-        name: 'queueId',
-        type: 'options',
-        typeOptions: {
-          loadOptionsMethod: 'getQueues',
-          loadOptionsDependsOn: ['queuedFromProfile'],
-        },
-        default: '',
-        displayOptions: {
-          show: {
-            resource: ['post'],
-            operation: ['create'],
-            scheduleMode: ['queue'],
-          },
-        },
-        description: 'Optional queue for the selected profile. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
       },
       {
         displayName: 'Name',
@@ -599,21 +605,11 @@ export class Zumpo implements INodeType {
         },
         description: 'Non-empty array of slot objects with exact keys: { "ID": string, "dayOfWeek": 0..6, "time": "HH:mm" }',
       },
-      {
-        displayName: 'Timezone',
-        name: 'timezone',
-        type: 'string',
-        default: 'UTC',
-        placeholder: 'Europe/Istanbul',
-        displayOptions: {
-          show: { resource: ['queue'], operation: ['create'] },
-        },
-        description: 'Optional canonical IANA timezone for queue slot times',
-      },
-      {
+      ...primaryField({
         displayName: 'Conversation ID',
         name: 'conversationId',
         type: 'string',
+        required: true,
         default: '',
         displayOptions: {
           show: {
@@ -621,20 +617,22 @@ export class Zumpo implements INodeType {
             operation: ['getMessages', 'sendMessage', 'addReaction', 'markRead'],
           },
         },
-      },
-      {
+      }),
+      ...primaryField({
         displayName: 'Message ID',
         name: 'messageId',
         type: 'string',
+        required: true,
         default: '',
         displayOptions: {
           show: { resource: ['inbox'], operation: ['addReaction'] },
         },
-      },
-      {
+      }),
+      ...primaryField({
         displayName: 'Message Text',
         name: 'messageText',
         type: 'string',
+        required: true,
         typeOptions: { rows: 3 },
         default: '',
         displayOptions: {
@@ -643,103 +641,17 @@ export class Zumpo implements INodeType {
             operation: ['sendMessage', 'reply', 'privateReply'],
           },
         },
-      },
-      {
+      }),
+      ...primaryField({
         displayName: 'Emoji',
         name: 'emoji',
         type: 'string',
+        required: true,
         default: '',
         displayOptions: {
           show: { resource: ['inbox'], operation: ['addReaction'] },
         },
-      },
-      {
-        displayName: 'Platform',
-        name: 'platform',
-        type: 'options',
-        default: '',
-        options: [
-          { name: 'All', value: '' },
-          { name: 'Bluesky', value: 'bluesky' },
-          { name: 'Facebook', value: 'facebook' },
-          { name: 'Instagram', value: 'instagram' },
-          { name: 'LinkedIn', value: 'linkedin' },
-          { name: 'Meta Ads', value: 'metaads' },
-          { name: 'Reddit', value: 'reddit' },
-          { name: 'Threads', value: 'threads' },
-          { name: 'Twitter / X', value: 'twitter' },
-          { name: 'YouTube', value: 'youtube' },
-        ],
-        displayOptions: {
-          show: { resource: ['comment'], operation: ['list'] },
-        },
-        description: 'Optional platform filter for GET /v1/inbox/comments',
-      },
-      {
-        displayName: 'Platform',
-        name: 'platform',
-        type: 'options',
-        default: '',
-        options: [
-          { name: 'All', value: '' },
-          { name: 'Facebook', value: 'facebook' },
-          { name: 'Google Business', value: 'googlebusiness' },
-        ],
-        displayOptions: {
-          show: { resource: ['review'], operation: ['list'] },
-        },
-        description: 'Optional platform filter for GET /v1/inbox/reviews',
-      },
-      {
-        displayName: 'Platform',
-        name: 'platform',
-        type: 'options',
-        default: '',
-        options: [
-          { name: 'All', value: '' },
-          { name: 'Bluesky', value: 'bluesky' },
-          { name: 'Discord', value: 'discord' },
-          { name: 'Facebook', value: 'facebook' },
-          { name: 'Google Business', value: 'google_business' },
-          { name: 'Instagram', value: 'instagram' },
-          { name: 'LinkedIn', value: 'linkedin' },
-          { name: 'Mastodon', value: 'mastodon' },
-          { name: 'Pinterest', value: 'pinterest' },
-          { name: 'Reddit', value: 'reddit' },
-          { name: 'Slack', value: 'slack' },
-          { name: 'Snapchat', value: 'snapchat' },
-          { name: 'Telegram', value: 'telegram' },
-          { name: 'Threads', value: 'threads' },
-          { name: 'TikTok', value: 'tiktok' },
-          { name: 'Twitter / X', value: 'twitter' },
-          { name: 'WhatsApp', value: 'whatsapp' },
-          { name: 'YouTube', value: 'youtube' },
-        ],
-        displayOptions: {
-          show: { resource: ['usage'], operation: ['listLogs'] },
-        },
-        description: 'Optional platform filter for GET /v1/logs (uses google_business with underscore)',
-      },
-      {
-        displayName: 'Min Rating',
-        name: 'minRating',
-        type: 'number',
-        default: 0,
-        displayOptions: {
-          show: { resource: ['review'], operation: ['list'] },
-        },
-        description: 'Optional minimum star rating (1-5). Leave 0 to ignore.',
-      },
-      {
-        displayName: 'Max Rating',
-        name: 'maxRating',
-        type: 'number',
-        default: 0,
-        displayOptions: {
-          show: { resource: ['review'], operation: ['list'] },
-        },
-        description: 'Optional maximum star rating (1-5). Leave 0 to ignore.',
-      },
+      }),
       {
         displayName: 'Media URL',
         name: 'mediaUrl',
@@ -819,16 +731,6 @@ export class Zumpo implements INodeType {
         description: 'File size in bytes (1 to 52428800)',
       },
       {
-        displayName: 'SHA-256 Checksum (Optional)',
-        name: 'mediaChecksum',
-        type: 'string',
-        default: '',
-        displayOptions: {
-          show: { resource: ['media'], operation: ['presign'] },
-        },
-        description: 'Optional 64-character lowercase SHA-256 hex digest',
-      },
-      {
         displayName: 'Text',
         name: 'text',
         type: 'string',
@@ -839,69 +741,6 @@ export class Zumpo implements INodeType {
           show: { resource: ['tool'], operation: ['validatePostLength'] },
         },
         description: 'Post text to measure against platform character limits',
-      },
-      {
-        displayName: 'Usage Range',
-        name: 'usageRange',
-        type: 'options',
-        default: '',
-        options: [
-          { name: 'Current Cycle', value: 'cycle' },
-          { name: 'Custom', value: 'custom' },
-          { name: 'Default (Current Cycle)', value: '' },
-          { name: 'Last 12 Months', value: '12mo' },
-          { name: 'Last 14 Days', value: '14d' },
-          { name: 'Last 3 Months', value: '3mo' },
-          { name: 'Last 30 Days', value: '30d' },
-          { name: 'Last 7 Days', value: '7d' },
-        ],
-        displayOptions: {
-          show: { resource: ['usage'], operation: ['getUsage'] },
-        },
-      },
-      {
-        displayName: 'Granularity',
-        name: 'usageGranularity',
-        type: 'options',
-        default: '',
-        options: [
-          { name: 'Default', value: '' },
-          { name: 'Day', value: 'day' },
-          { name: 'Month', value: 'month' },
-          { name: 'Total', value: 'total' },
-        ],
-        displayOptions: {
-          show: { resource: ['usage'], operation: ['getUsage'] },
-        },
-      },
-      {
-        displayName: 'Log Status',
-        name: 'logStatus',
-        type: 'options',
-        default: '',
-        options: [
-          { name: 'All', value: '' },
-          { name: 'Success', value: 'success' },
-          { name: 'Failed', value: 'failed' },
-        ],
-        displayOptions: {
-          show: { resource: ['usage'], operation: ['listLogs'] },
-        },
-      },
-      {
-        displayName: 'Log Type',
-        name: 'logType',
-        type: 'options',
-        default: '',
-        options: [
-          { name: 'Default (Publishing)', value: '' },
-          { name: 'Publishing', value: 'publishing' },
-          { name: 'API Request', value: 'api_request' },
-          { name: 'All', value: 'all' },
-        ],
-        displayOptions: {
-          show: { resource: ['usage'], operation: ['listLogs'] },
-        },
       },
       {
         displayName: 'From Date (YYYY-MM-DD)',
@@ -933,117 +772,50 @@ export class Zumpo implements INodeType {
         },
         description: 'Required end date (YYYY-MM-DD) for GET /v1/analytics/dashboard',
       },
-      {
-        displayName: 'From Date (YYYY-MM-DD)',
-        name: 'fromDate',
-        type: 'string',
-        default: '',
-        displayOptions: {
-          show: {
-            resource: ['analytics', 'usage'],
-            operation: ['getDailyMetrics', 'getUsage', 'listLogs'],
-          },
-        },
-      },
-      {
-        displayName: 'To Date (YYYY-MM-DD)',
-        name: 'toDate',
-        type: 'string',
-        default: '',
-        displayOptions: {
-          show: {
-            resource: ['analytics', 'usage'],
-            operation: ['getDailyMetrics', 'getUsage', 'listLogs'],
-          },
-        },
-      },
-      {
+      ...primaryField({
         displayName: 'Event Name',
         name: 'eventName',
         type: 'string',
+        required: true,
         default: 'Purchase',
         displayOptions: {
           show: { resource: ['event'], operation: ['send'] },
         },
-      },
-      {
-        displayName: 'Event ID',
-        name: 'eventId',
-        type: 'string',
-        default: '',
-        displayOptions: {
-          show: { resource: ['event'], operation: ['send'] },
-        },
-        description: 'Deduplication ID matching browser tracking eventId',
-      },
-      {
-        displayName: 'Value',
-        name: 'eventValue',
-        type: 'number',
-        default: 0,
-        displayOptions: {
-          show: { resource: ['event'], operation: ['send'] },
-        },
-      },
-      {
-        displayName: 'Currency',
-        name: 'currency',
-        type: 'string',
-        default: 'USD',
-        displayOptions: {
-          show: { resource: ['event'], operation: ['send'] },
-        },
-      },
-      {
-        displayName: 'User Email',
-        name: 'userEmail',
-        type: 'string',
-        default: '',
-        displayOptions: {
-          show: { resource: ['event'], operation: ['send'] },
-        },
-      },
-      {
-        displayName: 'Idempotency Key (Optional)',
-        name: 'idempotencyKey',
-        type: 'string',
-        default: '',
-        displayOptions: {
-          show: { resource: ['event'], operation: ['send'] },
-        },
-        description: 'Optional value for the required Idempotency-Key header. Defaults to n8n:&lt;profileId&gt;:&lt;eventId&gt;.',
-      },
-      {
+      }),
+      ...primaryField({
         displayName: 'Webhook ID',
         name: 'webhookId',
         type: 'string',
+        required: true,
         default: '',
         displayOptions: {
           show: { resource: ['webhook'], operation: ['delete'] },
         },
-      },
-      {
+      }),
+      ...primaryField({
         displayName: 'Webhook URL',
         name: 'webhookUrl',
         type: 'string',
+        required: true,
         default: '',
         displayOptions: {
           show: { resource: ['webhook'], operation: ['create'] },
         },
-      },
+      }),
       {
-        displayName: 'Webhook Events (JSON)',
-        name: 'webhookEventsJson',
-        type: 'json',
-        default: '["post.published","message.received"]',
-        displayOptions: {
-          show: { resource: ['webhook'], operation: ['create'] },
-        },
+        displayName: 'Events',
+        name: 'webhookEvents',
+        type: 'multiOptions',
+        required: true,
+        default: ['post.published', 'message.received'],
+        options: webhookEvents,
+        displayOptions: { show: { '@version': [2], resource: ['webhook'], operation: ['create'] } },
       },
-      {
+      ...primaryField({
         displayName: 'HTTP Method',
         name: 'customMethod',
         type: 'options',
+        required: true,
         options: [
           { name: 'DELETE', value: 'DELETE' },
           { name: 'GET', value: 'GET' },
@@ -1053,21 +825,40 @@ export class Zumpo implements INodeType {
         ],
         default: 'GET',
         displayOptions: { show: { resource: ['custom'] } },
-      },
-      {
+      }),
+      ...primaryField({
         displayName: 'Endpoint Path',
         name: 'customPath',
         type: 'string',
+        required: true,
         default: '/profiles',
         placeholder: '/posts',
         displayOptions: { show: { resource: ['custom'] } },
+      }),
+      {
+        displayName: 'Request Body',
+        name: 'bodyMode',
+        type: 'options',
+        noDataExpression: true,
+        required: true,
+        default: 'none',
+        options: [
+          { name: 'No Body', value: 'none' },
+          { name: 'JSON', value: 'json' },
+        ],
+        displayOptions: {
+          show: { '@version': [2], resource: ['custom'], customMethod: ['POST', 'PUT', 'PATCH', 'DELETE'] },
+        },
       },
       {
-        displayName: 'Request Body (JSON)',
+        displayName: 'Body (JSON)',
         name: 'customBodyJson',
         type: 'json',
-        default: '',
-        displayOptions: { show: { resource: ['custom'] } },
+        required: true,
+        default: '{}',
+        displayOptions: {
+          show: { '@version': [2], resource: ['custom'], customMethod: ['POST', 'PUT', 'PATCH', 'DELETE'], bodyMode: ['json'] },
+        },
       },
       {
         displayName: 'Limit',
@@ -1084,17 +875,7 @@ export class Zumpo implements INodeType {
           },
         },
       },
-      {
-        displayName: 'Cursor',
-        name: 'cursor',
-        type: 'string',
-        default: '',
-        displayOptions: {
-          show: {
-            operation: ['list', 'listConversations', 'getMessages', 'listLogs'],
-          },
-        },
-      },
+      ...actionFields,
     ],
   };
 
@@ -1209,6 +990,27 @@ export class Zumpo implements INodeType {
   }
 }
 
+function readTargets(ctx: IExecuteFunctions, i: number, scheduleMode: string): unknown {
+  if (ctx.getNode().typeVersion === 1) {
+    return parseJsonParam(ctx, i, ctx.getNodeParameter('platformsJson', i, '[]'), 'platformsJson');
+  }
+  if (scheduleMode === 'draft') return [];
+  const format = ctx.getNodeParameter('targetFormat', i, 'accounts');
+  const targets = format === 'json'
+    ? parseJsonParam(ctx, i, ctx.getNodeParameter('platformsJson', i, '[]'), 'platformsJson')
+    : (ctx.getNodeParameter('targets', i, {}) as IDataObject)?.target;
+  if (!Array.isArray(targets) || targets.length === 0 || targets.length > 100) {
+    throw new NodeOperationError(ctx.getNode(), 'Select between 1 and 100 targets for this post.', { itemIndex: i });
+  }
+  for (const target of targets) {
+    if (typeof target?.platform !== 'string' || !target.platform.trim() ||
+        typeof target.accountId !== 'string' || !target.accountId.trim()) {
+      throw new NodeOperationError(ctx.getNode(), 'Each target needs a platform and an account ID.', { itemIndex: i });
+    }
+  }
+  return targets;
+}
+
 function buildRequest(
   ctx: IExecuteFunctions,
   i: number,
@@ -1216,17 +1018,34 @@ function buildRequest(
   resource: string,
   operation: string,
 ): IHttpRequestOptions {
-  const str = (name: string): string => String(ctx.getNodeParameter(name, i, '') ?? '').trim();
+  const legacy = ctx.getNode().typeVersion === 1;
+  const options = legacy ? undefined : actionFields.find((property) => {
+    const show = property.displayOptions?.show;
+    return property.type === 'collection' && show?.resource?.includes(resource) &&
+      show.operation?.includes(operation) &&
+      (!show.scheduleMode || show.scheduleMode.includes(ctx.getNodeParameter('scheduleMode', i, 'draft')));
+  })?.options;
+  const fields = !options ? {} : ctx.getNodeParameter('additionalFields', i, {}) as IDataObject;
+  const read = (name: string): unknown => {
+    // Only the active operation can supply an optional value. An old filter must
+    // never override a required ID after the user switches to a write operation.
+    if (options?.some((field) => field.name === name)) return fields?.[name];
+    return ctx.getNodeParameter(name, i, null);
+  };
+  const str = (name: string): string => String(read(name) ?? '').trim();
   const num = (name: string): number | undefined => {
-    const raw = ctx.getNodeParameter(name, i, undefined);
+    const raw = read(name);
     return typeof raw === 'number' && Number.isFinite(raw) ? raw : undefined;
   };
   const bool = (name: string): boolean => Boolean(ctx.getNodeParameter(name, i, false));
 
   if (resource === 'post') {
     if (operation === 'create') {
-      const platforms = parseJsonParam(ctx, i, ctx.getNodeParameter('platformsJson', i, '[]'), 'platformsJson');
       const scheduleMode = str('scheduleMode');
+      if (!legacy && !['draft', 'publishNow', 'scheduledFor', 'queue'].includes(scheduleMode)) {
+        throw new NodeOperationError(ctx.getNode(), 'Select a schedule mode.', { itemIndex: i });
+      }
+      const platforms = readTargets(ctx, i, scheduleMode);
       const scheduledFor = str('scheduledFor');
       const queuedFromProfile = str('queuedFromProfile');
       const queueId = str('queueId');
@@ -1643,12 +1462,13 @@ function buildRequest(
       };
     }
     if (operation === 'create') {
-      const events = parseJsonParam(
-        ctx,
-        i,
-        ctx.getNodeParameter('webhookEventsJson', i, '["post.published"]'),
-        'webhookEventsJson',
-      );
+      const events = legacy
+        ? parseJsonParam(ctx, i, ctx.getNodeParameter('webhookEventsJson', i, '["post.published"]'), 'webhookEventsJson')
+        : ctx.getNodeParameter('webhookEvents', i, []);
+      if (!legacy && (!Array.isArray(events) || !events.length || events.some((event) =>
+        !webhookEvents.some((option) => option.value === event)))) {
+        throw new NodeOperationError(ctx.getNode(), 'Choose at least one valid webhook event.', { itemIndex: i });
+      }
       return {
         method: 'POST',
         url: `${baseUrl}/webhooks`,
@@ -1699,7 +1519,13 @@ function buildRequest(
     const method = (str('customMethod') || 'GET') as IHttpRequestOptions['method'];
     const rawPath = str('customPath') || '/profiles';
     const path = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
-    const body = parseJsonParam(ctx, i, ctx.getNodeParameter('customBodyJson', i, ''), 'customBodyJson');
+    const sendBody = legacy || (method !== 'GET' && str('bodyMode') === 'json');
+    const body = sendBody
+      ? parseJsonParam(ctx, i, ctx.getNodeParameter('customBodyJson', i, ''), 'customBodyJson')
+      : undefined;
+    if (!legacy && sendBody && body === undefined) {
+      throw new NodeOperationError(ctx.getNode(), 'Enter a JSON body or select No Body.', { itemIndex: i });
+    }
     return {
       method,
       url: `${baseUrl}${path}`,
