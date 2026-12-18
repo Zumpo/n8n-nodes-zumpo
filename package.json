@@ -1,0 +1,78 @@
+{
+  "name": "n8n-nodes-zumpo",
+  "version": "0.2.1",
+  "description": "Official n8n community node for Zumpo - schedule and publish social posts, manage unified inbox DMs, track analytics, send CAPI conversion events, and receive real-time webhooks across 15+ platforms",
+  "license": "MIT",
+  "homepage": "https://zumpo.io/templates",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Zumpo/n8n-nodes-zumpo.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Zumpo/n8n-nodes-zumpo/issues"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "keywords": [
+    "n8n-community-node-package",
+    "n8n",
+    "zumpo",
+    "social-media",
+    "api",
+    "twitter",
+    "instagram",
+    "facebook",
+    "linkedin",
+    "tiktok",
+    "youtube",
+    "threads",
+    "bluesky",
+    "pinterest",
+    "reddit",
+    "telegram",
+    "whatsapp",
+    "webhooks",
+    "scheduling",
+    "analytics",
+    "inbox",
+    "conversions"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "strict": true,
+    "credentials": [
+      "dist/credentials/ZumpoApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/Zumpo/Zumpo.node.js",
+      "dist/nodes/Zumpo/ZumpoTrigger.node.js"
+    ]
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.1",
+    "typescript": "5.9.3",
+    "vitest": "2.1.9"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "build": "pnpm run clean && tsc -p tsconfig.build.json && node -e \"const fs=require('node:fs');fs.copyFileSync('src/nodes/Zumpo/zumpo.svg','dist/nodes/Zumpo/zumpo.svg')\"",
+    "prepack": "pnpm run build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  }
+}

@@ -1,0 +1,150 @@
+{
+  "name": "Schedule Short-Form Video to TikTok, Reels & YouTube Shorts (Zumpo)",
+  "nodes": [
+    {
+      "id": "sticky-video-overview",
+      "name": "Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        -280
+      ],
+      "parameters": {
+        "content": "## Short-Form Video Publisher (TikTok, Instagram Reels & YouTube Shorts)\n\nAccepts a video URL, caption, and ISO-8601 publish time via webhook, runs Zumpo Media Prepare for TikTok and Instagram specs, and schedules a single cross-platform post with platform options.\n\n### Setup\n1. Install `n8n-nodes-zumpo` and attach your **Zumpo API** credential to all Zumpo nodes.\n2. Replace `YOUR_TIKTOK_ACCOUNT_ID`, `YOUR_INSTAGRAM_ACCOUNT_ID`, and `YOUR_YOUTUBE_ACCOUNT_ID` in **Schedule Short Video Post**.\n3. POST JSON to the webhook URL with `{ \"videoUrl\": \"https://cdn.example.com/clip.mp4\", \"caption\": \"New drop!\", \"scheduledFor\": \"2026-12-20T15:00:00Z\" }`.",
+        "height": 240,
+        "width": 860,
+        "color": 5
+      }
+    },
+    {
+      "id": "video-webhook-trigger",
+      "name": "Video Intake Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "webhookId": "zumpo-short-video-intake",
+      "position": [
+        0,
+        60
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "zumpo-short-video",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "zumpo-prepare-tiktok",
+      "name": "Prepare Video for TikTok",
+      "type": "n8n-nodes-zumpo.zumpo",
+      "typeVersion": 1,
+      "position": [
+        260,
+        60
+      ],
+      "parameters": {
+        "resource": "media",
+        "operation": "prepare",
+        "mediaUrl": "={{ $json.body.videoUrl }}",
+        "mediaTarget": "tiktok"
+      },
+      "credentials": {
+        "zumpoApi": {
+          "id": "YOUR_ZUMPO_API_CREDENTIAL_ID",
+          "name": "Zumpo API"
+        }
+      }
+    },
+    {
+      "id": "zumpo-prepare-instagram",
+      "name": "Prepare Video for Instagram",
+      "type": "n8n-nodes-zumpo.zumpo",
+      "typeVersion": 1,
+      "position": [
+        520,
+        60
+      ],
+      "parameters": {
+        "resource": "media",
+        "operation": "prepare",
+        "mediaUrl": "={{ $('Video Intake Webhook').item.json.body.videoUrl }}",
+        "mediaTarget": "instagram"
+      },
+      "credentials": {
+        "zumpoApi": {
+          "id": "YOUR_ZUMPO_API_CREDENTIAL_ID",
+          "name": "Zumpo API"
+        }
+      }
+    },
+    {
+      "id": "zumpo-schedule-short-video",
+      "name": "Schedule Short Video Post",
+      "type": "n8n-nodes-zumpo.zumpo",
+      "typeVersion": 1,
+      "position": [
+        780,
+        60
+      ],
+      "parameters": {
+        "resource": "post",
+        "operation": "create",
+        "content": "={{ $('Video Intake Webhook').item.json.body.caption }}",
+        "platformsJson": "[{\"platform\":\"tiktok\",\"accountId\":\"YOUR_TIKTOK_ACCOUNT_ID\",\"options\":{\"privacyLevel\":\"PUBLIC_TO_EVERYONE\",\"allowComment\":true,\"allowDuet\":true,\"allowStitch\":true}},{\"platform\":\"instagram\",\"accountId\":\"YOUR_INSTAGRAM_ACCOUNT_ID\",\"options\":{\"contentType\":\"reel\",\"shareToFeed\":true}},{\"platform\":\"youtube\",\"accountId\":\"YOUR_YOUTUBE_ACCOUNT_ID\",\"options\":{\"title\":\"Short Video Highlight\",\"privacyStatus\":\"public\"}}]",
+        "scheduleMode": "scheduledFor",
+        "scheduledFor": "={{ $('Video Intake Webhook').item.json.body.scheduledFor }}"
+      },
+      "credentials": {
+        "zumpoApi": {
+          "id": "YOUR_ZUMPO_API_CREDENTIAL_ID",
+          "name": "Zumpo API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Video Intake Webhook": {
+      "main": [
+        [
+          {
+            "node": "Prepare Video for TikTok",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Video for TikTok": {
+      "main": [
+        [
+          {
+            "node": "Prepare Video for Instagram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Video for Instagram": {
+      "main": [
+        [
+          {
+            "node": "Schedule Short Video Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

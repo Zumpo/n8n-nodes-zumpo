@@ -1,0 +1,263 @@
+{
+  "name": "Unified Social Inbox Webhook Auto-Triage & Escalation (Zumpo)",
+  "nodes": [
+    {
+      "id": "sticky-inbox-overview",
+      "name": "Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        -280
+      ],
+      "parameters": {
+        "content": "## Unified Social Inbox Auto-Triage & Escalation\n\nListens for real-time `message.received` and `comment.received` webhooks from Zumpo (with automatic HMAC-SHA256 signature verification), escalates urgent/VIP DMs to your team alert webhook, auto-acknowledges standard DMs, and auto-replies to incoming comments.\n\n### Setup\n1. Connect your **Zumpo API** credential to **Zumpo Inbox Trigger**, **Auto-Acknowledge DM**, and **Auto-Reply to Comment**.\n2. Replace `https://hooks.example.com/slack/inbox-escalation` in **Send VIP Escalation Alert** with your Slack or team webhook URL.\n3. Activate the workflow so **Zumpo Inbox Trigger** auto-registers its webhook subscription with Zumpo.",
+        "height": 230,
+        "width": 900,
+        "color": 6
+      }
+    },
+    {
+      "id": "zumpo-inbox-trigger",
+      "name": "Zumpo Inbox Trigger",
+      "type": "n8n-nodes-zumpo.zumpoTrigger",
+      "typeVersion": 1,
+      "webhookId": "zumpo-unified-inbox-triage",
+      "position": [
+        0,
+        120
+      ],
+      "parameters": {
+        "events": [
+          "message.received",
+          "comment.received"
+        ],
+        "webhookSecret": ""
+      },
+      "credentials": {
+        "zumpoApi": {
+          "id": "YOUR_ZUMPO_API_CREDENTIAL_ID",
+          "name": "Zumpo API"
+        }
+      }
+    },
+    {
+      "id": "route-event-switch",
+      "name": "Route by Event Type",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        260,
+        120
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "Direct Message",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "cond-dm",
+                    "leftValue": "={{ $json.event }}",
+                    "rightValue": "message.received",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "Comment",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "cond-comment",
+                    "leftValue": "={{ $json.event }}",
+                    "rightValue": "comment.received",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "check-vip-if",
+      "name": "Check VIP or Urgent Keyword",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        520,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-vip-regex",
+              "leftValue": "={{ $json.data.text || $json.data.message || '' }}",
+              "rightValue": "(urgent|refund|enterprise|vip|billing)",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "vip-escalation-alert",
+      "name": "Send VIP Escalation Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        -100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://hooks.example.com/slack/inbox-escalation",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: 'VIP / Urgent DM on ' + ($json.data.platform || 'social') + ' (conversation ' + ($json.data.conversationId || 'unknown') + '): ' + ($json.data.text || $json.data.message || '') }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "zumpo-auto-ack-dm",
+      "name": "Auto-Acknowledge DM",
+      "type": "n8n-nodes-zumpo.zumpo",
+      "typeVersion": 1,
+      "position": [
+        780,
+        100
+      ],
+      "parameters": {
+        "resource": "inbox",
+        "operation": "sendMessage",
+        "accountId": "={{ $json.data.accountId }}",
+        "conversationId": "={{ $json.data.conversationId }}",
+        "messageText": "Thanks for reaching out! Our team received your message and will get back to you shortly."
+      },
+      "credentials": {
+        "zumpoApi": {
+          "id": "YOUR_ZUMPO_API_CREDENTIAL_ID",
+          "name": "Zumpo API"
+        }
+      }
+    },
+    {
+      "id": "zumpo-auto-reply-comment",
+      "name": "Auto-Reply to Comment",
+      "type": "n8n-nodes-zumpo.zumpo",
+      "typeVersion": 1,
+      "position": [
+        520,
+        240
+      ],
+      "parameters": {
+        "resource": "comment",
+        "operation": "reply",
+        "accountId": "={{ $json.data.accountId }}",
+        "postId": "={{ $json.data.postId }}",
+        "commentId": "={{ $json.data.commentId }}",
+        "messageText": "Thanks for commenting! Send us a DM anytime if you need help."
+      },
+      "credentials": {
+        "zumpoApi": {
+          "id": "YOUR_ZUMPO_API_CREDENTIAL_ID",
+          "name": "Zumpo API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Zumpo Inbox Trigger": {
+      "main": [
+        [
+          {
+            "node": "Route by Event Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Event Type": {
+      "main": [
+        [
+          {
+            "node": "Check VIP or Urgent Keyword",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Auto-Reply to Comment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check VIP or Urgent Keyword": {
+      "main": [
+        [
+          {
+            "node": "Send VIP Escalation Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Auto-Acknowledge DM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

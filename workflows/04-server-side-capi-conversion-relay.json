@@ -1,0 +1,151 @@
+{
+  "name": "Server-Side CAPI Conversion Relay (Meta, Google, TikTok, LinkedIn via Zumpo)",
+  "nodes": [
+    {
+      "id": "sticky-capi-overview",
+      "name": "Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        -260
+      ],
+      "parameters": {
+        "content": "## Server-Side CAPI Conversion Relay\n\nForwards Stripe or Shopify paid order webhooks to Meta CAPI, Google Enhanced Conversions, TikTok Events API, and LinkedIn Conversions API in a single Zumpo `event:send` call with deduplication (`eventId`) and idempotency protection (`Idempotency-Key`).\n\n### Setup\n1. Install `n8n-nodes-zumpo` and connect your **Zumpo API** credential.\n2. Configure your ad platform CAPI destinations on your Zumpo profile.\n3. Replace `YOUR_ZUMPO_PROFILE_ID` in **Relay Purchase via Zumpo CAPI**.\n4. Point your Stripe (`checkout.session.completed`) or Shopify (`orders/paid`) webhook to the **Order Paid Webhook** URL.",
+        "height": 230,
+        "width": 760,
+        "color": 3
+      }
+    },
+    {
+      "id": "order-paid-webhook",
+      "name": "Order Paid Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "webhookId": "zumpo-capi-order-paid",
+      "position": [
+        0,
+        60
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "commerce-order-paid",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "normalize-purchase-event",
+      "name": "Normalize Purchase Event",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        260,
+        60
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "capi-event-name",
+              "name": "eventName",
+              "value": "Purchase",
+              "type": "string"
+            },
+            {
+              "id": "capi-event-id",
+              "name": "eventId",
+              "value": "={{ String($json.body.id || $json.body.order_id || $json.body.data?.object?.id || ('evt_' + $now.toMillis())) }}",
+              "type": "string"
+            },
+            {
+              "id": "capi-event-value",
+              "name": "eventValue",
+              "value": "={{ Number($json.body.total_price ?? (($json.body.data?.object?.amount_total ?? 0) / 100)) }}",
+              "type": "number"
+            },
+            {
+              "id": "capi-currency",
+              "name": "currency",
+              "value": "={{ String($json.body.currency || $json.body.data?.object?.currency || 'USD').toUpperCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "capi-user-email",
+              "name": "userEmail",
+              "value": "={{ String($json.body.email || $json.body.customer?.email || $json.body.data?.object?.customer_details?.email || '') }}",
+              "type": "string"
+            },
+            {
+              "id": "capi-idempotency-key",
+              "name": "idempotencyKey",
+              "value": "={{ 'order:' + String($json.body.id || $json.body.order_id || $json.body.data?.object?.id || $now.toMillis()) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "zumpo-send-capi-event",
+      "name": "Relay Purchase via Zumpo CAPI",
+      "type": "n8n-nodes-zumpo.zumpo",
+      "typeVersion": 1,
+      "position": [
+        520,
+        60
+      ],
+      "parameters": {
+        "resource": "event",
+        "operation": "send",
+        "profileId": "YOUR_ZUMPO_PROFILE_ID",
+        "eventName": "={{ $json.eventName }}",
+        "eventId": "={{ $json.eventId }}",
+        "eventValue": "={{ $json.eventValue }}",
+        "currency": "={{ $json.currency }}",
+        "userEmail": "={{ $json.userEmail }}",
+        "idempotencyKey": "={{ $json.idempotencyKey }}"
+      },
+      "credentials": {
+        "zumpoApi": {
+          "id": "YOUR_ZUMPO_API_CREDENTIAL_ID",
+          "name": "Zumpo API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Order Paid Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Purchase Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Purchase Event": {
+      "main": [
+        [
+          {
+            "node": "Relay Purchase via Zumpo CAPI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

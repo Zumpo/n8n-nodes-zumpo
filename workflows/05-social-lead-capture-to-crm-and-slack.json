@@ -1,0 +1,229 @@
+{
+  "name": "Social Lead Capture to CRM & Sales Alert with Analytics Snapshot (Zumpo)",
+  "nodes": [
+    {
+      "id": "sticky-lead-overview",
+      "name": "Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        -280
+      ],
+      "parameters": {
+        "content": "## Social Lead Capture to CRM & Sales Alert\n\nCaptures real-time `lead.received` webhooks from Meta Lead Ads and LinkedIn Lead Gen Forms via Zumpo Trigger, normalizes the contact, syncs it to your CRM webhook, fetches a 7-day Zumpo analytics snapshot, and notifies your sales channel.\n\n### Setup\n1. Install `n8n-nodes-zumpo` and attach your **Zumpo API** credential to **Zumpo Lead Trigger** and **Fetch 7-Day Analytics**.\n2. Replace `YOUR_ZUMPO_PROFILE_ID` in **Normalize Lead Contact** with your fallback profile ID.\n3. Update the endpoint URLs in **Sync Lead to CRM** and **Notify Sales Channel** with your CRM and Slack webhook URLs.\n4. Activate the workflow to auto-register the `lead.received` webhook.",
+        "height": 240,
+        "width": 980,
+        "color": 2
+      }
+    },
+    {
+      "id": "zumpo-lead-trigger",
+      "name": "Zumpo Lead Trigger",
+      "type": "n8n-nodes-zumpo.zumpoTrigger",
+      "typeVersion": 1,
+      "webhookId": "zumpo-lead-capture-crm",
+      "position": [
+        0,
+        60
+      ],
+      "parameters": {
+        "events": [
+          "lead.received"
+        ],
+        "webhookSecret": ""
+      },
+      "credentials": {
+        "zumpoApi": {
+          "id": "YOUR_ZUMPO_API_CREDENTIAL_ID",
+          "name": "Zumpo API"
+        }
+      }
+    },
+    {
+      "id": "normalize-lead-contact",
+      "name": "Normalize Lead Contact",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        260,
+        60
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "lead-id",
+              "name": "leadId",
+              "value": "={{ String($json.data.leadId || $json.id || '') }}",
+              "type": "string"
+            },
+            {
+              "id": "lead-platform",
+              "name": "platform",
+              "value": "={{ String($json.data.platform || 'unknown') }}",
+              "type": "string"
+            },
+            {
+              "id": "lead-full-name",
+              "name": "fullName",
+              "value": "={{ String($json.data.fullName || $json.data.name || '') }}",
+              "type": "string"
+            },
+            {
+              "id": "lead-email",
+              "name": "email",
+              "value": "={{ String($json.data.email || '') }}",
+              "type": "string"
+            },
+            {
+              "id": "lead-phone",
+              "name": "phone",
+              "value": "={{ String($json.data.phone || '') }}",
+              "type": "string"
+            },
+            {
+              "id": "lead-campaign-id",
+              "name": "campaignId",
+              "value": "={{ String($json.data.campaignId || '') }}",
+              "type": "string"
+            },
+            {
+              "id": "lead-profile-id",
+              "name": "profileId",
+              "value": "={{ String($json.data.profileId || 'YOUR_ZUMPO_PROFILE_ID') }}",
+              "type": "string"
+            },
+            {
+              "id": "analytics-from-date",
+              "name": "fromDate",
+              "value": "={{ $now.minus({ days: 7 }).toFormat('yyyy-MM-dd') }}",
+              "type": "string"
+            },
+            {
+              "id": "analytics-to-date",
+              "name": "toDate",
+              "value": "={{ $now.toFormat('yyyy-MM-dd') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "sync-lead-to-crm",
+      "name": "Sync Lead to CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        60
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://crm.example.com/api/v1/leads",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ leadId: $json.leadId, platform: $json.platform, fullName: $json.fullName, email: $json.email, phone: $json.phone, campaignId: $json.campaignId }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "zumpo-fetch-analytics",
+      "name": "Fetch 7-Day Analytics",
+      "type": "n8n-nodes-zumpo.zumpo",
+      "typeVersion": 1,
+      "position": [
+        780,
+        60
+      ],
+      "parameters": {
+        "resource": "analytics",
+        "operation": "getDashboard",
+        "profileId": "={{ $('Normalize Lead Contact').item.json.profileId }}",
+        "fromDate": "={{ $('Normalize Lead Contact').item.json.fromDate }}",
+        "toDate": "={{ $('Normalize Lead Contact').item.json.toDate }}"
+      },
+      "credentials": {
+        "zumpoApi": {
+          "id": "YOUR_ZUMPO_API_CREDENTIAL_ID",
+          "name": "Zumpo API"
+        }
+      }
+    },
+    {
+      "id": "notify-sales-channel",
+      "name": "Notify Sales Channel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1040,
+        60
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://hooks.example.com/slack/sales-leads",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: 'New ' + $('Normalize Lead Contact').item.json.platform + ' lead: ' + $('Normalize Lead Contact').item.json.fullName + ' (' + $('Normalize Lead Contact').item.json.email + ') synced to CRM.', analyticsSnapshot: $json }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Zumpo Lead Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalize Lead Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Lead Contact": {
+      "main": [
+        [
+          {
+            "node": "Sync Lead to CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sync Lead to CRM": {
+      "main": [
+        [
+          {
+            "node": "Fetch 7-Day Analytics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch 7-Day Analytics": {
+      "main": [
+        [
+          {
+            "node": "Notify Sales Channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
