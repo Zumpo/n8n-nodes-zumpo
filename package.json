@@ -1,16 +1,16 @@
 {
   "name": "n8n-nodes-zumpo",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "author": {
     "name": "Zumpo",
-    "email": "support@zumpo.io"
+    "email": "tech@zumpo.io"
   },
   "description": "Official n8n community node for Zumpo - schedule and publish social posts, manage unified inbox DMs, track analytics, send CAPI conversion events, and receive real-time webhooks across 15+ platforms",
   "license": "MIT",
   "homepage": "https://zumpo.io/templates",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Zumpo/n8n-nodes-zumpo.git"
+    "url": "git+https://github.com/Zumpo/n8n-nodes-zumpo.git"
   },
   "bugs": {
     "url": "https://github.com/Zumpo/n8n-nodes-zumpo/issues"
