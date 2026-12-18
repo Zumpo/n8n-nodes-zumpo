@@ -1,12 +1,12 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "rootDir": "src",
+    "rootDir": ".",
     "outDir": "dist",
     "declaration": true,
     "declarationMap": false,
     "sourceMap": false,
     "noEmit": false
   },
-  "include": ["src"]
+  "include": ["credentials", "nodes", "n8n-types.ts", "index.ts"]
 }

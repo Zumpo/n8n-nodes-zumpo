@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-zumpo",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "author": {
     "name": "Zumpo",
     "email": "tech@zumpo.io"
@@ -65,6 +65,7 @@
   },
   "devDependencies": {
     "@types/node": "22.20.1",
+    "n8n-workflow": "3.6.2",
     "typescript": "5.9.3",
     "vitest": "2.1.9"
   },
@@ -74,7 +75,7 @@
   },
   "scripts": {
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
-    "build": "pnpm run clean && tsc -p tsconfig.build.json && node -e \"const fs=require('node:fs');fs.copyFileSync('src/nodes/Zumpo/zumpo.svg','dist/nodes/Zumpo/zumpo.svg')\"",
+    "build": "pnpm run clean && tsc -p tsconfig.build.json && node -e \"const fs=require('node:fs');fs.copyFileSync('nodes/Zumpo/zumpo.svg','dist/nodes/Zumpo/zumpo.svg')\"",
     "prepack": "pnpm run build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"

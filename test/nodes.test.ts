@@ -1,6 +1,7 @@
+import { NodeApiError, NodeOperationError } from 'n8n-workflow';
 import { createHmac } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, symlinkSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -16,7 +17,7 @@ import {
   type IHttpRequestOptions,
   type ILoadOptionsFunctions,
   type IWebhookFunctions,
-} from '../src/index';
+} from '../index';
 
 const tempDirs: string[] = [];
 afterEach(() => {
@@ -29,6 +30,10 @@ function createExecuteMock(
 ): { ctx: IExecuteFunctions; calls: IHttpRequestOptions[] } {
   const calls: IHttpRequestOptions[] = [];
   const ctx: IExecuteFunctions = {
+    getNode: () => ({
+      id: 'zumpo', name: 'Zumpo', type: 'n8n-nodes-zumpo.zumpo',
+      typeVersion: 1, parameters: {}, position: [0, 0],
+    }),
     getInputData: () => [{ json: {} }],
     getNodeParameter: (name: string, _idx: number, fallback?: unknown) =>
       name in params ? params[name] : fallback,
@@ -831,18 +836,43 @@ describe('n8n-nodes-zumpo', () => {
       .filter((opt): opt is { name: string; value: string } => 'value' in opt)
       .map((opt) => String(opt.value));
     expect(triggerEventValues).toEqual([
-      'post.published',
-      'post.failed',
-      'post.scheduled',
-      'message.received',
-      'comment.received',
       'account.connected',
       'account.disconnected',
-      'lead.received',
-      'conversion.received',
       'ad.status_changed',
+      'comment.received',
+      'conversion.received',
+      'lead.received',
+      'message.received',
+      'post.failed',
+      'post.published',
+      'post.scheduled',
       'review.new',
     ]);
+  });
+
+  it('classifies parameter and request errors and continues only when requested', async () => {
+    const node = new Zumpo();
+    const invalid = createExecuteMock({ resource: 'post', operation: 'create', platformsJson: '{' });
+    await expect(node.execute.call(invalid.ctx)).rejects.toBeInstanceOf(NodeOperationError);
+    expect(invalid.calls).toHaveLength(0);
+
+    const run = createExecuteMock({ resource: 'profile', operation: 'list' });
+    run.ctx.helpers.httpRequestWithAuthentication = async () => { throw new Error('Request failed'); };
+    await expect(node.execute.call(run.ctx)).rejects.toBeInstanceOf(NodeApiError);
+    run.ctx.continueOnFail = () => true;
+    expect(await node.execute.call(run.ctx)).toEqual([
+      [{ json: { error: 'Request failed' }, pairedItem: { item: 0 } }],
+    ]);
+  });
+
+  it('maps the published node and credential paths to repository sources for n8n review', () => {
+    const root = resolve(__dirname, '..');
+    const { n8n } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+    for (const path of [...n8n.credentials, ...n8n.nodes]) {
+      expect(path).toMatch(/^dist\/(credentials|nodes)\/.+\.js$/);
+      const source = path.slice('dist/'.length, -3) + '.ts';
+      expect(existsSync(join(root, source)), `missing source ${source}`).toBe(true);
+    }
   });
 
   it('packs valid CommonJS n8n community node tarball via pnpm pack', () => {
@@ -879,6 +909,9 @@ describe('n8n-nodes-zumpo', () => {
     expect(manifest.n8n.strict).toBe(true);
 
     // Every declared credential/node file + SVG icon must exist and load via CJS require().
+    // n8n provides its peer to installed nodes. Recreate that host in the isolated tarball directory.
+    mkdirSync(join(packDir, 'node_modules'));
+    symlinkSync(join(pkgRoot, 'node_modules', 'n8n-workflow'), join(packDir, 'node_modules', 'n8n-workflow'), 'dir');
     const cjsRequire = createRequire(join(pkgDir, 'package.json'));
     for (const rel of [...manifest.n8n.credentials, ...manifest.n8n.nodes]) {
       const abs = join(pkgDir, rel);

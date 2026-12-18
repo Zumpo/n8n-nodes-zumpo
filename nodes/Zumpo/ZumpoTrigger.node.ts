@@ -1,3 +1,4 @@
+import { NodeConnectionTypes } from 'n8n-workflow';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type {
   IDataObject,
@@ -62,15 +63,16 @@ export class ZumpoTrigger implements INodeType {
   description: INodeTypeDescription = {
     displayName: 'Zumpo Trigger',
     name: 'zumpoTrigger',
-    icon: 'file:zumpo.svg',
+    icon: { light: 'file:zumpo.svg', dark: 'file:zumpo.svg' },
     group: ['trigger'],
     version: 1,
+    subtitle: '={{$parameter["events"].join(", ")}}',
     description: 'Starts the workflow when Zumpo delivers a real-time webhook event',
     defaults: {
       name: 'Zumpo Trigger',
     },
     inputs: [],
-    outputs: ['main'],
+    outputs: [NodeConnectionTypes.Main],
     credentials: [
       {
         name: 'zumpoApi',
@@ -93,19 +95,19 @@ export class ZumpoTrigger implements INodeType {
         required: true,
         default: ['post.published'],
         options: [
-          { name: 'Post Published', value: 'post.published' },
-          { name: 'Post Failed', value: 'post.failed' },
-          { name: 'Post Scheduled', value: 'post.scheduled' },
-          { name: 'Message Received', value: 'message.received' },
-          { name: 'Comment Received', value: 'comment.received' },
           { name: 'Account Connected', value: 'account.connected' },
           { name: 'Account Disconnected', value: 'account.disconnected' },
-          { name: 'Lead Received', value: 'lead.received' },
-          { name: 'Conversion Received', value: 'conversion.received' },
           { name: 'Ad Status Changed', value: 'ad.status_changed' },
+          { name: 'Comment Received', value: 'comment.received' },
+          { name: 'Conversion Received', value: 'conversion.received' },
+          { name: 'Lead Received', value: 'lead.received' },
+          { name: 'Message Received', value: 'message.received' },
+          { name: 'Post Failed', value: 'post.failed' },
+          { name: 'Post Published', value: 'post.published' },
+          { name: 'Post Scheduled', value: 'post.scheduled' },
           { name: 'Review New', value: 'review.new' },
         ],
-        description: 'Zumpo webhook event types that trigger this workflow.',
+        description: 'Zumpo webhook event types that trigger this workflow',
       },
       {
         displayName: 'Webhook Secret (Optional Override)',
@@ -113,8 +115,7 @@ export class ZumpoTrigger implements INodeType {
         type: 'string',
         typeOptions: { password: true },
         default: '',
-        description:
-          'When provided (or returned on auto-registration), incoming webhook signatures are strictly verified.',
+        description: 'When provided (or returned on auto-registration), incoming webhook signatures are strictly verified',
       },
     ],
   };

@@ -2,7 +2,7 @@
 
 Official n8n community node for the [Zumpo API](https://docs.zumpo.io). Schedule and publish social media posts, manage unified inbox DMs, comments, and reviews, prepare and validate media, inspect analytics, usage, and logs, send server-side Conversions API (CAPI) events, and trigger workflows from real-time Zumpo webhooks across Instagram, Facebook, X/Twitter, LinkedIn, TikTok, YouTube, Threads, Bluesky, Pinterest, Reddit, Telegram, WhatsApp, and more.
 
-Zero runtime dependencies - built for **n8n Verified Community Nodes** and n8n Cloud compatibility (`n8nNodesApiVersion: 1`, `strict: true`, `usableAsTool: true` for n8n AI Agents, npm provenance enabled).
+Uses the n8n-workflow peer provided by the host, with no additional runtime dependencies. Built for **n8n Verified Community Nodes** and n8n Cloud compatibility (`n8nNodesApiVersion: 1`, `strict: true`, `usableAsTool: true` for n8n AI Agents, npm provenance enabled).
 
 - **30 Ready-to-Import n8n Templates:** [github.com/Zumpo/n8n-workflows](https://github.com/Zumpo/n8n-workflows)
 - **Interactive Template Guides:** [zumpo.io/templates](https://zumpo.io/templates)
@@ -69,6 +69,10 @@ Supported events: `post.published`, `post.failed`, `post.scheduled`, `message.re
 - Zero runtime dependencies (`dependencies` omitted from `package.json`).
 - Strict CommonJS build compatible with n8n's community node loader (`n8nNodesApiVersion: 1`, `strict: true`).
 - Automated tests cover all node resources/operations, dynamic `loadOptions`, webhook signature verification, bundled workflow JSON validation, and `pnpm pack` tarball loading.
+
+## Updating to 0.2.4
+
+List operations now default to 50 results. Set **Limit** to 20 to keep the previous page size. Explicit limits, operation identifiers, and saved parameter names remain unchanged.
 
 ## Development
 

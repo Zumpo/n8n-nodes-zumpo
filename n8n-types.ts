@@ -67,6 +67,7 @@ export interface IHttpRequestOptions {
 }
 
 export interface IExecuteFunctions {
+  getNode(): import('n8n-workflow').INode;
   getInputData(): INodeExecutionData[];
   getNodeParameter(name: string, itemIndex: number, fallback?: unknown): unknown;
   getCredentials(name: string): Promise<IDataObject>;
@@ -140,7 +141,7 @@ export interface IWebhookResponseData {
 export interface INodeTypeDescription {
   displayName: string;
   name: string;
-  icon: string;
+  icon: string | { light: string; dark: string };
   group: string[];
   version: number;
   subtitle?: string;

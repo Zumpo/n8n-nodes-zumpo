@@ -16,5 +16,5 @@
     "rootDir": ".",
     "outDir": "dist"
   },
-  "include": ["src", "test", "vitest.config.ts"]
+  "include": ["credentials", "nodes", "n8n-types.ts", "index.ts", "test", "vitest.config.ts"]
 }

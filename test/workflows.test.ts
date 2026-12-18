@@ -1,9 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { IExecuteFunctions, IHttpRequestOptions, INodeProperties, INodePropertyOptions } from '../src/n8n-types';
-import { Zumpo } from '../src/nodes/Zumpo/Zumpo.node';
-import { ZumpoTrigger } from '../src/nodes/Zumpo/ZumpoTrigger.node';
+import type { IExecuteFunctions, IHttpRequestOptions, INodeProperties, INodePropertyOptions } from '../n8n-types';
+import { Zumpo } from '../nodes/Zumpo/Zumpo.node';
+import { ZumpoTrigger } from '../nodes/Zumpo/ZumpoTrigger.node';
 
 interface WorkflowNode {
   id: string;
@@ -91,6 +91,10 @@ function createRuntimeMock(params: Record<string, unknown>): {
   }
   const calls: IHttpRequestOptions[] = [];
   const ctx: IExecuteFunctions = {
+    getNode: () => ({
+      id: 'zumpo', name: 'Zumpo', type: 'n8n-nodes-zumpo.zumpo',
+      typeVersion: 1, parameters: {}, position: [0, 0],
+    }),
     getInputData: () => [{ json: {} }],
     getNodeParameter: (name: string, _idx: number, fallback?: unknown) =>
       name in resolved ? resolved[name] : fallback,

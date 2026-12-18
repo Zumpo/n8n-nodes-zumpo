@@ -2,6 +2,10 @@ import type { ICredentialType, INodeProperties } from '../n8n-types';
 
 export class ZumpoApi implements ICredentialType {
   name = 'zumpoApi';
+  icon = {
+    light: 'file:../nodes/Zumpo/zumpo.svg',
+    dark: 'file:../nodes/Zumpo/zumpo.svg',
+  } as const;
   displayName = 'Zumpo API';
   documentationUrl = 'https://docs.zumpo.io/authentication';
 
