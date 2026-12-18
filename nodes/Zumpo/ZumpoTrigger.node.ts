@@ -134,7 +134,7 @@ export class ZumpoTrigger implements INodeType {
         const maxPages = 20;
 
         for (let page = 0; page < maxPages; page += 1) {
-          const response = (await this.helpers.httpRequestWithAuthentication('zumpoApi', {
+          const response = (await this.helpers.httpRequestWithAuthentication.call(this, 'zumpoApi', {
             method: 'GET',
             url: `${baseUrl}/webhooks`,
             qs: cursor ? { limit: 100, cursor } : { limit: 100 },
@@ -182,7 +182,7 @@ export class ZumpoTrigger implements INodeType {
         const creds = await this.getCredentials('zumpoApi');
         const baseUrl = String(creds.baseUrl || DEFAULT_BASE_URL).replace(/\/+$/, '');
         const events = this.getNodeParameter('events', ['post.published']) as string[];
-        const response = (await this.helpers.httpRequestWithAuthentication('zumpoApi', {
+        const response = (await this.helpers.httpRequestWithAuthentication.call(this, 'zumpoApi', {
           method: 'POST',
           url: `${baseUrl}/webhooks`,
           body: { url: webhookUrl, events },
@@ -200,7 +200,7 @@ export class ZumpoTrigger implements INodeType {
         const creds = await this.getCredentials('zumpoApi');
         const baseUrl = String(creds.baseUrl || DEFAULT_BASE_URL).replace(/\/+$/, '');
         try {
-          await this.helpers.httpRequestWithAuthentication('zumpoApi', {
+          await this.helpers.httpRequestWithAuthentication.call(this, 'zumpoApi', {
             method: 'DELETE',
             url: `${baseUrl}/webhooks/${encodeURIComponent(webhookId)}`,
             json: true,

@@ -335,12 +335,25 @@ export class Zumpo implements INodeType {
         default: '',
         displayOptions: {
           show: {
-            resource: ['profile', 'event', 'queue'],
-            operation: ['get', 'delete', 'send', 'create'],
-          },
-          hide: {
             resource: ['profile'],
-            operation: ['create'],
+            operation: ['get', 'delete'],
+          },
+        },
+        description: 'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+      },
+      {
+        displayName: 'Profile Name or ID',
+        name: 'profileId',
+        type: 'options',
+        required: true,
+        typeOptions: {
+          loadOptionsMethod: 'getProfiles',
+        },
+        default: '',
+        displayOptions: {
+          show: {
+            resource: ['event', 'queue'],
+            operation: ['send', 'create'],
           },
         },
         description: 'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
@@ -374,6 +387,23 @@ export class Zumpo implements INodeType {
         displayName: 'Account Name or ID',
         name: 'accountId',
         type: 'options',
+        required: true,
+        typeOptions: {
+          loadOptionsMethod: 'getAccounts',
+        },
+        default: '',
+        displayOptions: {
+          show: {
+            resource: ['account'],
+            operation: ['get', 'getHealth', 'disconnect'],
+          },
+        },
+        description: 'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+      },
+      {
+        displayName: 'Account Name or ID',
+        name: 'accountId',
+        type: 'options',
         typeOptions: {
           loadOptionsMethod: 'getAccounts',
           loadOptionsDependsOn: ['profileId'],
@@ -381,11 +411,8 @@ export class Zumpo implements INodeType {
         default: '',
         displayOptions: {
           show: {
-            resource: ['account', 'inbox', 'comment', 'review', 'usage'],
+            resource: ['inbox', 'comment', 'review', 'usage'],
             operation: [
-              'get',
-              'getHealth',
-              'disconnect',
               'getMessages',
               'sendMessage',
               'addReaction',
@@ -397,10 +424,6 @@ export class Zumpo implements INodeType {
               'privateReply',
               'listLogs',
             ],
-          },
-          hide: {
-            resource: ['account'],
-            operation: ['list'],
           },
         },
         description: 'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
@@ -1080,7 +1103,7 @@ export class Zumpo implements INodeType {
       async getProfiles(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
         const creds = await this.getCredentials('zumpoApi');
         const baseUrl = resolveBaseUrl(creds);
-        const response = await this.helpers.httpRequestWithAuthentication('zumpoApi', {
+        const response = await this.helpers.httpRequestWithAuthentication.call(this, 'zumpoApi', {
           method: 'GET',
           url: `${baseUrl}/profiles`,
           qs: { limit: 100 },
@@ -1101,7 +1124,7 @@ export class Zumpo implements INodeType {
         const creds = await this.getCredentials('zumpoApi');
         const baseUrl = resolveBaseUrl(creds);
         const profileId = readCurrentProfileId(this);
-        const response = await this.helpers.httpRequestWithAuthentication('zumpoApi', {
+        const response = await this.helpers.httpRequestWithAuthentication.call(this, 'zumpoApi', {
           method: 'GET',
           url: `${baseUrl}/accounts`,
           qs: cleanQuery({ limit: 100, profileId }),
@@ -1126,7 +1149,7 @@ export class Zumpo implements INodeType {
         const creds = await this.getCredentials('zumpoApi');
         const baseUrl = resolveBaseUrl(creds);
         const profileId = readCurrentProfileId(this);
-        const response = await this.helpers.httpRequestWithAuthentication('zumpoApi', {
+        const response = await this.helpers.httpRequestWithAuthentication.call(this, 'zumpoApi', {
           method: 'GET',
           url: `${baseUrl}/queues`,
           qs: cleanQuery({ limit: 100, profileId }),
@@ -1156,7 +1179,7 @@ export class Zumpo implements INodeType {
         const resource = String(this.getNodeParameter('resource', i));
         const operation = String(this.getNodeParameter('operation', i));
         const request = buildRequest(this, i, baseUrl, resource, operation);
-        const response = await this.helpers.httpRequestWithAuthentication('zumpoApi', {
+        const response = await this.helpers.httpRequestWithAuthentication.call(this, 'zumpoApi', {
           ...request,
           json: true,
         });

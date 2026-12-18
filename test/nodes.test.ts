@@ -1,4 +1,4 @@
-import { NodeApiError, NodeOperationError } from 'n8n-workflow';
+import { NodeApiError, NodeHelpers, NodeOperationError, type INodeProperties as N8nProperty } from 'n8n-workflow';
 import { createHmac } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, symlinkSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -44,6 +44,7 @@ function createExecuteMock(
     continueOnFail: () => false,
     helpers: {
       async httpRequestWithAuthentication(_cred, options) {
+        expect(this).toBe(ctx);
         calls.push(options);
         return response;
       },
@@ -67,6 +68,7 @@ function createLoadOptionsMock(
     }),
     helpers: {
       async httpRequestWithAuthentication(_cred, options) {
+        expect(this).toBe(ctx);
         calls.push(options);
         return response;
       },
@@ -617,6 +619,7 @@ describe('n8n-nodes-zumpo', () => {
       getCredentials: async () => ({ baseUrl: 'https://api.example.test/v1' }),
       helpers: {
         async httpRequestWithAuthentication(_cred, opts) {
+          expect(this).toBe(hookCtx);
           hookCalls.push(opts);
           if (opts.method === 'GET') {
             return { data: remoteWebhooks, hasMore: false, nextCursor: null };
@@ -852,6 +855,21 @@ describe('n8n-nodes-zumpo', () => {
       'post.scheduled',
       'review.new',
     ]);
+  });
+
+  it('shows the right identity selectors in the n8n editor', () => {
+    const props = new Zumpo().description.properties;
+    const count = (resource: string, operation: string, name: string) =>
+      props.filter((prop) => prop.name === name && NodeHelpers.displayParameter(
+        { resource, operation }, prop as N8nProperty, { typeVersion: 1 }, null,
+      )).length;
+    for (const op of ['get', 'delete']) expect(count('profile', op, 'profileId')).toBe(1);
+    for (const op of ['list', 'create']) expect(count('profile', op, 'profileId')).toBe(0);
+    expect(count('queue', 'create', 'profileId')).toBe(1);
+    expect(count('event', 'send', 'profileId')).toBe(1);
+    for (const op of ['get', 'getHealth', 'disconnect']) expect(count('account', op, 'accountId')).toBe(1);
+    expect(count('account', 'list', 'accountId')).toBe(0);
+    for (const resource of ['comment', 'review']) expect(count(resource, 'list', 'accountId')).toBe(1);
   });
 
   it('classifies parameter and request errors and continues only when requested', async () => {
